@@ -162,9 +162,7 @@ exists. On a work machine, open a Brazil package's `Config` and run
 detection and the work plugin mapping. `nvim/lazy-lock.json` records plugin
 revisions resolved by lazy.nvim.
 
-For JVM navigation, `dotfiles_mason_registry/kotlin_lsp.lua` under `nvim/lua/`
-defines the server archive and executable per platform. The shared LSP setup
-registers this local Mason source first. For `jar://` navigation, inspect
+Mason uses its default registry for `kotlin-lsp`. For `jar://` navigation, inspect
 `config/patches.lua` and verify `cfr-decompiler` is on `PATH`. JDTLS handles
 `jdt://` and plain class files.
 
