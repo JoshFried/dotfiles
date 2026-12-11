@@ -11,6 +11,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,21 +71,27 @@ def seed_config():
 def quit_installed_app():
     script = '''ObjC.import("AppKit");
 const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("xyz.waqas.dockman");
+const pids = [];
 for (let i = 0; i < apps.count; i++) {
     const app = apps.objectAtIndex(i);
     if (ObjC.unwrap(app.bundleURL.path) === "/Applications/Dockman.app") {
+        pids.push(app.processIdentifier);
         if (!app.terminate) {
             throw Error("Dockman could not quit");
         }
-        for (let n = 0; n < 50 && !app.terminated; n++) {
-            delay(0.1);
-        }
-        if (!app.terminated) {
-            throw Error("Dockman is still running");
-        }
     }
-}'''
-    subprocess.run(['osascript', '-l', 'JavaScript', '-e', script], check=True)
+}
+JSON.stringify(pids)'''
+    pids = json.loads(subprocess.check_output(['osascript', '-l', 'JavaScript', '-e', script]))
+    for pid in pids:
+        for attempt in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError('Dockman is still running')
 
 
 def swap_bundles(staged):
