@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Build and install the dotfiles version of Dockman on macOS."""
+
+import argparse
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REVISION = '507398cbab2ead1f36c6f209d40f35a2ad1e9386'
+UPSTREAM = 'https://github.com/OSPK/Dockman.git'
+APP = Path('/Applications/Dockman.app')
+CONFIG = Path.home() / 'Library/Application Support/xyz.waqas.dockman/config.json'
+PATCH = HERE / 'dockman.patch'
+BUILD_ID = REVISION + '-' + hashlib.sha256(PATCH.read_bytes()).hexdigest()
+
+
+def current_build():
+    if not APP.exists():
+        return False
+    with (APP / 'Contents/Info.plist').open('rb') as stream:
+        info = plistlib.load(stream)
+    if info.get('CFBundleIdentifier') != 'xyz.waqas.dockman' or APP.is_symlink():
+        raise RuntimeError(f'Unexpected application at {APP}')
+    if info.get('DotfilesDockmanBuild') != BUILD_ID:
+        return False
+    return subprocess.run(['codesign', '--verify', '--strict', APP]).returncode == 0
+
+
+def build_app(source, staged):
+    subprocess.run(['git', 'init', '-q', source], check=True)
+    subprocess.run(['git', 'fetch', '--depth=1', UPSTREAM, REVISION], cwd=source, check=True)
+    subprocess.run(['git', 'checkout', '-q', '--detach', REVISION], cwd=source, check=True)
+    subprocess.run(['git', 'apply', PATCH], cwd=source, check=True)
+    subprocess.run(['bash', 'scripts/make-app.sh'], cwd=source, check=True)
+    subprocess.run(['ditto', source / 'build/Dockman.app', staged], check=True)
+    resources = staged / 'Contents/Resources'
+    (resources / 'LICENSE').write_bytes((source / 'LICENSE').read_bytes())
+    subprocess.run(['plutil', '-insert', 'DotfilesDockmanBuild', '-string', BUILD_ID,
+                    staged / 'Contents/Info.plist'], check=True)
+    subprocess.run(['codesign', '--force', '--sign', '-', staged], check=True)
+    subprocess.run(['codesign', '--verify', '--strict', staged], check=True)
+
+
+def seed_config():
+    if CONFIG.exists():
+        return
+    settings = json.loads((HERE / 'config.json').read_text())
+    autohide = subprocess.run(['defaults', 'read', 'com.apple.dock', 'autohide'],
+                              capture_output=True, text=True)
+    settings['global']['priorDockAutohide'] = autohide.stdout.strip().lower() in ('1', 'true', 'yes')
+    with tempfile.NamedTemporaryFile(dir=CONFIG.parent, mode='w', delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            json.dump(settings, stream, indent=2)
+            stream.write('\n')
+            stream.flush()
+            os.link(temp, CONFIG)
+        finally:
+            temp.unlink()
+
+
+def quit_installed_app():
+    script = '''ObjC.import("AppKit");
+const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("xyz.waqas.dockman");
+for (let i = 0; i < apps.count; i++) {
+    const app = apps.objectAtIndex(i);
+    if (ObjC.unwrap(app.bundleURL.path) === "/Applications/Dockman.app") {
+        if (!app.terminate) {
+            throw Error("Dockman could not quit");
+        }
+        for (let n = 0; n < 50 && !app.terminated; n++) {
+            delay(0.1);
+        }
+        if (!app.terminated) {
+            throw Error("Dockman is still running");
+        }
+    }
+}'''
+    subprocess.run(['osascript', '-l', 'JavaScript', '-e', script], check=True)
+
+
+def swap_bundles(staged):
+    # Darwin's RENAME_SWAP keeps the old bundle intact until the replacement is ready.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renamex_np(os.fsencode(staged), os.fsencode(APP), 2) != 0:
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno), APP)
+
+
+def install():
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    with (CONFIG.parent / '.install.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if current_build():
+            seed_config()
+            print('Dockman is current.')
+            return
+        with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory(dir=APP.parent) as staging:
+            staged = Path(staging) / APP.name
+            build_app(Path(work) / 'source', staged)
+            quit_installed_app()
+            seed_config()
+            upgrading = APP.exists()
+            if upgrading:
+                swap_bundles(staged)
+            else:
+                staged.rename(APP)
+            try:
+                subprocess.run(['open', APP], check=True)
+            except subprocess.CalledProcessError:
+                if upgrading:
+                    swap_bundles(staged)
+                    subprocess.run(['open', APP], check=False)
+                else:
+                    APP.rename(staged)
+                raise
+            print(f'Installed {APP}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='audit without installing or launching')
+    args = parser.parse_args()
+    if sys.platform != 'darwin':
+        parser.error('Dockman requires macOS')
+    if args.check:
+        if not current_build() or not CONFIG.is_file():
+            sys.exit('Dockman needs setup. Run macos/dockman/install.')
+        print('Dockman is current.')
+    else:
+        install()
+
+
+if __name__ == '__main__':
+    main()

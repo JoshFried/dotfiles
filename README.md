@@ -134,6 +134,23 @@ for id in $(seq 118 133) $(seq 162 177); do
 done
 ```
 
+### Dockman
+
+On macOS 14 or later with Swift 6 Command Line Tools, run `./macos/dockman/install`
+to build and launch Dockman. Use `./bootstrap.sh --with-dockman` to include it in
+the full setup, or `./macos/dockman/install --check` to audit the installation.
+
+The installer builds a pinned upstream revision with the local slide animation
+and on-demand Accessibility prompt. On first install it seeds a bottom dock on
+every display, with 48-point running-app icons, auto-hide, and magnification off.
+AeroSpace reserves 72 points below tiled windows. Dockman saves later menu and
+appearance edits in `~/Library/Application Support/xyz.waqas.dockman/config.json`.
+Rerunning the installer preserves those edits. Start at Login is off by default.
+
+To switch back, turn off **Dockman → Settings → General → Hide the built-in macOS
+Dock** before quitting. Restore `outer.bottom = 20` in the AeroSpace config and
+run `aerospace reload-config` to recover the original window spacing.
+
 ### Karabiner-Elements (key remapping)
 
 ```bash

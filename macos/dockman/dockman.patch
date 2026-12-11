@@ -1,0 +1,98 @@
+diff --git a/Sources/DockKit/DockController.swift b/Sources/DockKit/DockController.swift
+index 52faa5a..ceaf49a 100644
+--- a/Sources/DockKit/DockController.swift
++++ b/Sources/DockKit/DockController.swift
+@@ -94,7 +94,13 @@ public final class DockController {
+                 view = DockContentView(frame: NSRect(x: 0, y: 0, width: 100, height: 80))
+                 view.autoresizingMask = [.width, .height]
+                 wireView(view, uuid: uuid)
+-                panel.contentView = view
++                // Clip the moving content to this display even when another screen
++                // is directly beyond the reveal edge.
++                let viewport = NSView(frame: view.frame)
++                viewport.wantsLayer = true
++                viewport.clipsToBounds = true
++                viewport.addSubview(view)
++                panel.contentView = viewport
+                 windows[uuid] = panel
+                 views[uuid] = view
+             }
+@@ -109,10 +115,8 @@ public final class DockController {
+             panel.hasShadow = model.appearance.style != .minimal
+             let size = view.fittingSize()
+             let revealedFrame = Self.frame(for: model.appearance, size: size, screenFrame: screen.frame)
+-            // Auto-hide fades the window in place (alpha + mouse-transparency) rather
+-            // than sliding it off-screen — robust across stacked-display layouts where
+-            // "below the screen" is another display, not empty space.
+             panel.setFrame(revealedFrame, display: true)
++            view.setFrameOrigin(.zero)
+             if model.behavior.autoHide {
+                 let shown = revealed[uuid] ?? false
+                 panel.alphaValue = shown ? 1 : 0
+@@ -181,7 +185,7 @@ public final class DockController {
+ 
+     // MARK: - Auto-hide
+ 
+-    /// Fed the global cursor location; fades auto-hide windows in/out by edge proximity.
++    /// Fed the global cursor location to reveal the Dock at its screen edge.
+     public func handleMouseMoved(_ location: NSPoint) {
+         guard model.enabled, model.behavior.autoHide else { return }
+         for (uuid, panel) in windows {
+@@ -222,12 +226,37 @@ public final class DockController {
+         DispatchQueue.main.asyncAfter(deadline: .now() + hideDelay, execute: work)
+     }
+ 
+-    /// Fade a window in/out in place (no movement, so it never crosses to another display).
+     private func setVisible(_ panel: NSPanel, _ visible: Bool) {
++        guard let view = panel.contentView?.subviews.first else { return }
++        let hiddenOrigin: NSPoint
++        switch model.appearance.edge {
++        case .bottom: hiddenOrigin = NSPoint(x: 0, y: -view.frame.height)
++        case .top: hiddenOrigin = NSPoint(x: 0, y: view.frame.height)
++        case .left: hiddenOrigin = NSPoint(x: -view.frame.width, y: 0)
++        case .right: hiddenOrigin = NSPoint(x: view.frame.width, y: 0)
++        }
++
+         panel.ignoresMouseEvents = !visible
++        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
++            view.setFrameOrigin(.zero)
++            panel.alphaValue = visible ? 1 : 0
++            return
++        }
++        if visible && panel.alphaValue == 0 {
++            view.setFrameOrigin(hiddenOrigin)
++            panel.alphaValue = 1
++            panel.displayIfNeeded()
++            CATransaction.flush()
++        }
++        panel.alphaValue = 1
+         NSAnimationContext.runAnimationGroup { context in
+-            context.duration = 0.18
+-            panel.animator().alphaValue = visible ? 1 : 0
++            context.duration = 0.22
++            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
++            view.animator().setFrameOrigin(visible ? .zero : hiddenOrigin)
++        } completionHandler: {
++            if !visible && panel.ignoresMouseEvents {
++                panel.alphaValue = 0
++            }
+         }
+     }
+ 
+diff --git a/Sources/Dockman/AppDelegate.swift b/Sources/Dockman/AppDelegate.swift
+index 96f87b2..9d0959b 100644
+--- a/Sources/Dockman/AppDelegate.swift
++++ b/Sources/Dockman/AppDelegate.swift
+@@ -10,12 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
+         controller.start()
+         statusItem = StatusItemController(controller: controller)
+ 
+-        // Prompt for Accessibility on launch (needed to summon app windows onto a
+-        // Dock's screen). Only shows the dialog if not already granted.
+-        if !AXWindowControl.isTrusted {
+-            AXWindowControl.requestTrust()
+-        }
+-
+         // Register the dockman:// scripting scheme (docs/01 §4.6).
+         NSAppleEventManager.shared().setEventHandler(
+             self,

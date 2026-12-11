@@ -1,0 +1,39 @@
+{
+  "docks": [
+    {
+      "appearance": {
+        "edge": "bottom",
+        "edgeGap": 0,
+        "iconSize": 48,
+        "magnification": false,
+        "magnificationScale": 1.6,
+        "padding": 4,
+        "style": "classic"
+      },
+      "behavior": {
+        "autoHide": true,
+        "showOverFullscreen": false,
+        "summonWindows": false
+      },
+      "binding": {
+        "displayUUIDs": [],
+        "mode": "allSpaces",
+        "spaces": []
+      },
+      "enabled": true,
+      "id": "2DEE7FD6-CC4C-4F80-86B0-282B85521204",
+      "items": [
+        {
+          "runningAppsZone": {}
+        }
+      ],
+      "name": "Dock 1"
+    }
+  ],
+  "global": {
+    "hideSystemDock": true,
+    "launchAtLogin": false,
+    "priorDockAutohide": false
+  },
+  "schemaVersion": 2
+}

@@ -11,6 +11,7 @@ REPO_OVERRIDE="${DOTFILES_REPO:-}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 LOG_FILE=""
 MODE="install"
+WITH_DOCKMAN=0
 FAILURES=0
 WARNINGS=0
 
@@ -35,12 +36,13 @@ TMUX_PLUGINS=(
 
 usage() {
 	cat <<'EOF'
-Usage: ./bootstrap.sh [--check] [--repo PATH]
+Usage: ./bootstrap.sh [--check] [--with-dockman] [--repo PATH]
 
 Install the host profiles and development tools on macOS or Linux.
 
 Options:
   --check  Audit without changing the host
+  --with-dockman  Include the customized Dockman app on macOS
   --repo   Use an explicit dotfiles repository
   -h       Show this help
 EOF
@@ -79,6 +81,10 @@ parse_arguments() {
 		case "$1" in
 		--check)
 			MODE="check"
+			shift
+			;;
+		--with-dockman)
+			WITH_DOCKMAN=1
 			shift
 			;;
 		--repo)
@@ -574,6 +580,10 @@ host_platform() {
 main() {
 	parse_arguments "$@"
 	platform=$(host_platform)
+	if [ "$WITH_DOCKMAN" -eq 1 ] && [ "$platform" != macos ]; then
+		printf '%s\n' '--with-dockman requires macOS' >&2
+		return 2
+	fi
 	resolve_dotfiles_directory || exit 1
 	source "$DOTFILES_DIR/$platform/bootstrap.sh"
 	LOG_FILE="$STATE_DIR/bootstrap-$platform.log"

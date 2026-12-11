@@ -53,4 +53,15 @@ install_firefox_style() {
 finish_platform() {
     register_java
     install_firefox_style
+    if [ "$WITH_DOCKMAN" -eq 1 ]; then
+        local installer="$DOTFILES_DIR/macos/dockman/install"
+        section "Dockman"
+        if [ "$MODE" = check ]; then
+            "$installer" --check || failure 'Dockman needs setup'
+        elif run_logged "$installer"; then
+            success 'Dockman installed'
+        else
+            failure "Dockman setup failed; see $LOG_FILE"
+        fi
+    fi
 }
