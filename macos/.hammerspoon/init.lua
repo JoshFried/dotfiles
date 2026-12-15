@@ -38,6 +38,7 @@ local modules = {
     "wifi_watcher",
     "soundswitch",
     "sketchybar_popups",
+    "application_menu",
     "cycleapp",
     "fullscreen",
     "bluetooth",

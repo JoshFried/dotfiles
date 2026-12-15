@@ -96,3 +96,62 @@ index 96f87b2..9d0959b 100644
          // Register the dockman:// scripting scheme (docs/01 §4.6).
          NSAppleEventManager.shared().setEventHandler(
              self,
+diff --git a/Sources/Dockman/DockmanController.swift b/Sources/Dockman/DockmanController.swift
+index 15237d0..2d9a746 100644
+--- a/Sources/Dockman/DockmanController.swift
++++ b/Sources/Dockman/DockmanController.swift
+@@ -32,7 +32,10 @@ final class DockmanController: ObservableObject {
+             config.docks = [makeDefaultDock(name: "Dock 1")]
+             try? store.save(config)
+         }
+-        monitor.onChange = { [weak self] in self?.reconcileAll() }
++        monitor.onChange = { [weak self] in
++            self?.syncSystemDock()
++            self?.reconcileAll()
++        }
+         monitor.start()
+         activity.onChange = { [weak self] in self?.refreshActivity() }
+         activity.start()
+diff --git a/Sources/Dockman/SystemDock.swift b/Sources/Dockman/SystemDock.swift
+index e93f99b..e68ad6e 100644
+--- a/Sources/Dockman/SystemDock.swift
++++ b/Sources/Dockman/SystemDock.swift
+@@ -12,6 +12,11 @@ enum SystemDock {
+     /// Hide the Dock far off-screen (autohide + a huge reveal delay so it never peeks).
+     static func hide() {
++        let revealDelay = 1000.0
++        let preferences = UserDefaults(suiteName: "com.apple.dock")
++        if autohide && preferences?.double(forKey: "autohide-delay") == revealDelay {
++            return
++        }
+         defaultsWrite(["write", "com.apple.dock", "autohide", "-bool", "true"])
+-        defaultsWrite(["write", "com.apple.dock", "autohide-delay", "-float", "1000"])
++        defaultsWrite(["write", "com.apple.dock", "autohide-delay", "-float", String(revealDelay)])
+         restartDock()
+     }
+diff --git a/Sources/DockKit/DockContentView.swift b/Sources/DockKit/DockContentView.swift
+index eaf336e..74cb066 100644
+--- a/Sources/DockKit/DockContentView.swift
++++ b/Sources/DockKit/DockContentView.swift
+@@ -396,4 +396,10 @@ public final class DockContentView: NSView {
+             menu.addItem(withTitle: "Remove from Dock", action: #selector(ctxRemove(_:)), keyEquivalent: "").representedObject = cell
+         }
++        if let path = cell.item.appPath,
++           let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == path }) {
++            menu.addItem(.separator())
++            menu.addItem(withTitle: "Quit", action: #selector(ctxQuit(_:)), keyEquivalent: "").representedObject = app
++            menu.addItem(withTitle: "Force Quit", action: #selector(ctxForceQuit(_:)), keyEquivalent: "").representedObject = app
++        }
+         for item in menu.items { item.target = self }
+         NSMenu.popUpContextMenu(menu, with: event, for: cell)
+@@ -411,2 +417,10 @@ public final class DockContentView: NSView {
++    @objc private func ctxQuit(_ sender: NSMenuItem) {
++        (sender.representedObject as? NSRunningApplication)?.terminate()
++    }
++
++    @objc private func ctxForceQuit(_ sender: NSMenuItem) {
++        (sender.representedObject as? NSRunningApplication)?.forceTerminate()
++    }
++
+     @objc private func ctxOpen(_ sender: NSMenuItem) {
+         guard let cell = sender.representedObject as? DockItemCell else { return }

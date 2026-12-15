@@ -28,6 +28,7 @@ PADDING=6
 
 # ── Bar ────────────────────────────────────────────────────
 sketchybar --bar \
+    display=all \
     position=top \
     height=36 \
     color=$BAR_COLOR \
@@ -111,6 +112,7 @@ sketchybar --add item front_app left \
         label.color=$FG_DIM \
         label.font="$FONT:Semibold:13.0" \
         background.drawing=off \
+        click_script="open -g 'hammerspoon://application-menu'" \
         script="$PLUGIN_DIR/front_app.sh" \
     --subscribe front_app front_app_switched
 

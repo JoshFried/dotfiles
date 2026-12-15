@@ -146,6 +146,9 @@ every display, with 48-point running-app icons, auto-hide, and magnification off
 AeroSpace reserves 72 points below tiled windows. Dockman saves later menu and
 appearance edits in `~/Library/Application Support/xyz.waqas.dockman/config.json`.
 Rerunning the installer preserves those edits. Start at Login is off by default.
+When **Hide the built-in macOS Dock** is enabled, Dockman checks the native
+Dock’s auto-hide and reveal delay at launch, on wake, and when displays or
+Spaces change. It reapplies them if macOS is reserving space for the native Dock.
 
 To switch back, turn off **Dockman → Settings → General → Hide the built-in macOS
 Dock** before quitting. Restore `outer.bottom = 20` in the AeroSpace config and
@@ -189,6 +192,9 @@ brew services start felixkratz/formulae/sketchybar
 ```
 
 Kanagawa-themed bar with AeroSpace workspace integration, app icons, media widget, battery, wifi, cpu, clock.
+
+Click the active app’s name on any display to open its menus at the pointer.
+This uses Hammerspoon and requires Accessibility access in System Settings.
 
 ### JankyBorders
 
